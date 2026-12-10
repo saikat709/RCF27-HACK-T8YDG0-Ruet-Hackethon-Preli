@@ -34,9 +34,14 @@ export function detectReason(text) {
   return onlyMatch(REASON_PHRASES.filter(([phrase]) => lower.includes(phrase)).map(([, code]) => code));
 }
 
-/** Returns true if the text says to freeze the account. */
+/**
+ * Returns true if the text says "freeze the account", false if it never mentions freezing,
+ * and null for any other wording, so the model decides.
+ */
 export function detectFreeze(text) {
-  return FREEZE_RE.test(text.toLowerCase());
+  const lower = text.toLowerCase();
+  if (FREEZE_RE.test(lower)) return true;
+  return lower.includes('freez') ? null : false;
 }
 
 /** Returns the stop flag the text states, or null if it states both or neither. */

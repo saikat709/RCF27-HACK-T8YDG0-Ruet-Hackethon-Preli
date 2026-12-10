@@ -1,7 +1,7 @@
 # Night Watch
 
 Real-time fraud rule engine for the RUET CSE Fest 2K27 AI Hackathon. It exposes `GET /health` and
-`POST /decide`, keeps per-night state in memory, and uses DeepSeek only to translate rule text into JSON.
+`POST /decide`, keeps per-night state in memory, and uses an LLM (`deepseek-v4.1-flash`) only to translate rule text into JSON.
 
 ## Run
 
@@ -19,7 +19,7 @@ On a host that sets environment variables itself, the start command is `npm star
 
 ```bash
 npm test                                              # all offline tests, including the Night 0 replay
-node --env-file=.env scripts/compile-smoke.js         # live DeepSeek check on the golden rules
+node --env-file=.env scripts/compile-smoke.js         # live model check on the golden rules
 BASE_URL=https://<host> npm run smoke:live            # Night 0 replay against a deployed service
 ```
 
@@ -32,7 +32,7 @@ BASE_URL=https://<host> npm run smoke:live            # Night 0 replay against a
 | `src/sessionManager.js` | Ordering by `seq`, duplicates, gap timeout |
 | `src/processor.js`, `src/ledger.js` | Decision pipeline and money state |
 | `src/features/` | Built-in facts and the 49 history features |
-| `src/rules/` | Compile (DeepSeek), verify and evaluate rules |
+| `src/rules/` | Compile (LLM), verify and evaluate rules |
 
 Design choices are listed in [DECISIONS.md](DECISIONS.md).
 

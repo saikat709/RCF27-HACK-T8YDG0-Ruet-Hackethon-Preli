@@ -187,5 +187,349 @@
       },
       "stop": false
     }
+  },
+  {
+    "name": "senders-15m",
+    "text": "If the number of different sending accounts that transferred to the same payee account in the 15 minutes before this one, with this one also counted, is 4 or more, hold it for the analysts as mule activity and keep checking the rest.",
+    "expected": {
+      "when": {
+        "fact": "f.senders_15m",
+        "op": "gte",
+        "value": 4
+      },
+      "then": {
+        "decision": "HOLD",
+        "reason": "MULE_ACTIVITY",
+        "freeze": false
+      },
+      "stop": false
+    }
+  },
+  {
+    "name": "payers-excl",
+    "text": "Decline it as mule activity and freeze the account when the number of different sending accounts that transferred to the same payee account in the 60 minutes before this one, not counting this one, is more than 5. Don't check any further rules.",
+    "expected": {
+      "when": {
+        "fact": "f.payers_60m",
+        "op": "gt",
+        "value": 5
+      },
+      "then": {
+        "decision": "DECLINE",
+        "reason": "MULE_ACTIVITY",
+        "freeze": true
+      },
+      "stop": true
+    }
+  },
+  {
+    "name": "bangla-memo",
+    "text": "If the memo contains any of these, ignoring case: \"Lottery\", \"পুরস্কার\", \"OTP\", hold it as a social engineering scam, and don't check any further rules.",
+    "expected": {
+      "when": {
+        "fact": "event.memo",
+        "op": "contains_any",
+        "value": [
+          "Lottery",
+          "পুরস্কার",
+          "OTP"
+        ]
+      },
+      "then": {
+        "decision": "HOLD",
+        "reason": "SOCIAL_ENGINEERING_SCAM",
+        "freeze": false
+      },
+      "stop": true
+    }
+  },
+  {
+    "name": "rtgs-elderly",
+    "text": "If all of these are true: it was sent by RTGS, the customer is aged 60 or more, and the amount is more than 200000 Taka, then hold it for the analysts as a social engineering scam and keep checking the rest.",
+    "expected": {
+      "when": {
+        "all": [
+          {
+            "fact": "event.rail",
+            "op": "eq",
+            "value": "RTGS"
+          },
+          {
+            "fact": "event.customer.age_band",
+            "op": "eq",
+            "value": "60+"
+          },
+          {
+            "fact": "event.amount",
+            "op": "gt",
+            "value": 200000
+          }
+        ]
+      },
+      "then": {
+        "decision": "HOLD",
+        "reason": "SOCIAL_ENGINEERING_SCAM",
+        "freeze": false
+      },
+      "stop": false
+    }
+  },
+  {
+    "name": "in-notin",
+    "text": "If the merchant category is one of these: \"GAMBLING\", \"CRYPTO\", and the merchant's country is none of these: \"BD\", decline it as card testing and keep checking the rest.",
+    "expected": {
+      "when": {
+        "all": [
+          {
+            "fact": "event.merchant.category",
+            "op": "in",
+            "value": [
+              "GAMBLING",
+              "CRYPTO"
+            ]
+          },
+          {
+            "fact": "event.merchant.country",
+            "op": "not_in",
+            "value": [
+              "BD"
+            ]
+          }
+        ]
+      },
+      "then": {
+        "decision": "DECLINE",
+        "reason": "CARD_TESTING",
+        "freeze": false
+      },
+      "stop": false
+    }
+  },
+  {
+    "name": "is-missing",
+    "text": "If both the device id is missing or null and the amount is at least 30000 Taka, hold it as an account takeover and keep checking the rest.",
+    "expected": {
+      "when": {
+        "all": [
+          {
+            "fact": "event.device_id",
+            "op": "is_missing",
+            "value": null
+          },
+          {
+            "fact": "event.amount",
+            "op": "gte",
+            "value": 30000
+          }
+        ]
+      },
+      "then": {
+        "decision": "HOLD",
+        "reason": "ACCOUNT_TAKEOVER",
+        "freeze": false
+      },
+      "stop": false
+    }
+  },
+  {
+    "name": "string-type",
+    "text": "If the amount equals the string \"7000\", approve it with no fraud reason and keep checking the rest.",
+    "expected": {
+      "when": {
+        "fact": "event.amount",
+        "op": "eq",
+        "value": "7000"
+      },
+      "then": {
+        "decision": "APPROVE",
+        "reason": "NONE",
+        "freeze": false
+      },
+      "stop": false
+    }
+  },
+  {
+    "name": "empty-any",
+    "text": "If any of an empty list of conditions is met, which is never true, decline it as mule activity and don't check any further rules.",
+    "expected": {
+      "when": {
+        "any": []
+      },
+      "then": {
+        "decision": "DECLINE",
+        "reason": "MULE_ACTIVITY",
+        "freeze": false
+      },
+      "stop": true
+    }
+  },
+  {
+    "name": "nested-not",
+    "text": "Hold it as a dormant reactivation and keep checking the rest when both of these hold: the customer was last active 90 days ago or more, and it is not the case that either the event's place is exactly the customer's usual place or the amount is less than 5000 Taka.",
+    "expected": {
+      "when": {
+        "all": [
+          {
+            "fact": "event.customer.last_active_days",
+            "op": "gte",
+            "value": 90
+          },
+          {
+            "not": {
+              "any": [
+                {
+                  "fact": "txn.geo_is_home",
+                  "op": "eq",
+                  "value": true
+                },
+                {
+                  "fact": "event.amount",
+                  "op": "lt",
+                  "value": 5000
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "then": {
+        "decision": "HOLD",
+        "reason": "DORMANT_REACTIVATION",
+        "freeze": false
+      },
+      "stop": false
+    }
+  },
+  {
+    "name": "hour-balance",
+    "text": "Decline it as an account takeover and don't check any further rules when any one of these is true: the hour of day in Dhaka is less than 5, or what the customer could still spend from the account just before this event is less than 1000 Taka.",
+    "expected": {
+      "when": {
+        "any": [
+          {
+            "fact": "txn.hour",
+            "op": "lt",
+            "value": 5
+          },
+          {
+            "fact": "account.balance",
+            "op": "lt",
+            "value": 1000
+          }
+        ]
+      },
+      "then": {
+        "decision": "DECLINE",
+        "reason": "ACCOUNT_TAKEOVER",
+        "freeze": false
+      },
+      "stop": true
+    }
+  },
+  {
+    "name": "reset-method",
+    "text": "If both the method of the customer's latest earlier password reset is something other than \"BRANCH\" and the customer's latest password reset was 30 minutes ago or less, hold it as an account takeover and keep checking the rest.",
+    "expected": {
+      "when": {
+        "all": [
+          {
+            "fact": "f.last_reset_method",
+            "op": "neq",
+            "value": "BRANCH"
+          },
+          {
+            "fact": "f.mins_since_reset",
+            "op": "lte",
+            "value": 30
+          }
+        ]
+      },
+      "then": {
+        "decision": "HOLD",
+        "reason": "ACCOUNT_TAKEOVER",
+        "freeze": false
+      },
+      "stop": false
+    }
+  },
+  {
+    "name": "card-max-120",
+    "text": "If the largest card payment amount on the same card in the 120 minutes before, counting this one too, is at least 80000 Taka, decline it as card testing, freeze the account and don't check any further rules.",
+    "expected": {
+      "when": {
+        "fact": "f.card_max_120m",
+        "op": "gte",
+        "value": 80000
+      },
+      "then": {
+        "decision": "DECLINE",
+        "reason": "CARD_TESTING",
+        "freeze": true
+      },
+      "stop": true
+    }
+  },
+  {
+    "name": "out-sum-inc",
+    "text": "If the total amount of outgoing payments (transfers, MFS cash-outs, card payments and bill payments) from the same account in the 30 minutes before this one, with this one also counted, is more than 150000 Taka, hold it as mule activity and keep checking the rest.",
+    "expected": {
+      "when": {
+        "fact": "f.out_sum_30m_inc",
+        "op": "gt",
+        "value": 150000
+      },
+      "then": {
+        "decision": "HOLD",
+        "reason": "MULE_ACTIVITY",
+        "freeze": false
+      },
+      "stop": false
+    }
+  },
+  {
+    "name": "type-in-fraud",
+    "text": "If both the event is one of these types: transfer, MFS cash-out, and the bank's analysts have confirmed the payee as a fraudster, decline it as mule activity, freeze the account, and don't check any further rules.",
+    "expected": {
+      "when": {
+        "all": [
+          {
+            "fact": "event.type",
+            "op": "in",
+            "value": [
+              "TRANSFER",
+              "MFS_CASHOUT"
+            ]
+          },
+          {
+            "fact": "counterparty.confirmed_fraud",
+            "op": "eq",
+            "value": true
+          }
+        ]
+      },
+      "then": {
+        "decision": "DECLINE",
+        "reason": "MULE_ACTIVITY",
+        "freeze": true
+      },
+      "stop": true
+    }
+  },
+  {
+    "name": "negative-number",
+    "text": "If the number of days since the customer first paid this payee is more than -5, approve it with no fraud reason and keep checking the rest.",
+    "expected": {
+      "when": {
+        "fact": "counterparty.first_seen_days",
+        "op": "gt",
+        "value": -5
+      },
+      "then": {
+        "decision": "APPROVE",
+        "reason": "NONE",
+        "freeze": false
+      },
+      "stop": false
+    }
   }
 ]

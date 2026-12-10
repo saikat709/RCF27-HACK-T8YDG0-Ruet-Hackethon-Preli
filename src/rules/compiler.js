@@ -9,7 +9,8 @@ import { SYSTEM_PROMPT } from './prompt.js';
 import { verify } from './verifier.js';
 
 const MAX_ATTEMPTS = 2;
-const RETRY_CUTOFF_MS = 2500;
+const COMPILE_BUDGET_MS = 6500; // shared by all attempts, well inside the grader's 8 s
+const MIN_ATTEMPT_MS = 500;
 const MAX_TOKENS = 800;
 
 /** Returns the compiled ruleset with no rules, so every event gets the default. */
@@ -47,9 +48,9 @@ export function createCompiler(compileRule) {
 export function readLlmConfig(env) {
   return {
     apiKey: env.DEEPSEEK_API_KEY ?? '',
-    baseUrl: env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com',
-    model: env.DEEPSEEK_MODEL || 'deepseek-chat',
-    timeoutMs: Number(env.LLM_TIMEOUT_MS) || 5500,
+    baseUrl: env.DEEPSEEK_BASE_URL || 'https://token-plan.maas.qwencloudapi.com/compatible-mode/v1',
+    model: env.DEEPSEEK_MODEL || 'deepseek-v4.1-flash',
+    timeoutMs: Number(env.LLM_TIMEOUT_MS) || 4000,
   };
 }
 
@@ -64,6 +65,7 @@ function requestBody(text, errors, model) {
     model,
     temperature: 0,
     max_tokens: MAX_TOKENS,
+    enable_thinking: false, // translation needs no reasoning tokens, and they are slow
     response_format: { type: 'json_object' },
     messages: [
       { role: 'system', content: SYSTEM_PROMPT },
@@ -73,12 +75,12 @@ function requestBody(text, errors, model) {
 }
 
 /** Returns the model's parsed JSON object, or null on any network, HTTP or parse failure. */
-async function callDeepSeek(text, errors, config) {
+async function callDeepSeek(text, errors, config, timeoutMs) {
   try {
     const response = await fetch(`${config.baseUrl}/chat/completions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.apiKey}` },
-      signal: AbortSignal.timeout(config.timeoutMs),
+      signal: AbortSignal.timeout(timeoutMs),
       body: requestBody(text, errors, config.model),
     });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -93,11 +95,12 @@ async function callDeepSeek(text, errors, config) {
 }
 
 async function compileText(text, config) {
-  const startedAt = Date.now();
+  const deadline = Date.now() + COMPILE_BUDGET_MS;
   let errors = [];
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
-    if (attempt > 1 && Date.now() - startedAt > RETRY_CUTOFF_MS) break;
-    const raw = await callDeepSeek(text, errors, config);
+    const remainingMs = deadline - Date.now();
+    if (remainingMs < MIN_ATTEMPT_MS) break;
+    const raw = await callDeepSeek(text, errors, config, Math.min(config.timeoutMs, remainingMs));
     if (raw === null) continue;
     const candidate = applyOutcomeOverrides(text, raw);
     errors = verify(text, candidate);

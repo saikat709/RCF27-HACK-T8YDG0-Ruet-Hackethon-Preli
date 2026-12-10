@@ -10,7 +10,7 @@ function createSession(id, gapMs) {
     id,
     gapMs,
     nextSeq: 1,
-    pending: new Map(), // seq → { event, key, promise, resolve }
+    pending: new Map(), // seq → { event, key, arrivedAt, promise, resolve }, in arrival order
     done: new Map(), // seq → { key, result }
     draining: false,
     gapTimer: null,
@@ -74,7 +74,7 @@ export class SessionManager {
     }
     if (event.seq < session.nextSeq) throw new AppError(409, ERR.STALE_SEQ);
 
-    const entry = { event, key };
+    const entry = { event, key, arrivedAt: Date.now() };
     entry.promise = new Promise((resolve) => { entry.resolve = resolve; });
     session.pending.set(event.seq, entry);
     this.drain(session); // not awaited: the entry's promise carries the result
@@ -112,14 +112,19 @@ export class SessionManager {
     entry.resolve(result);
   }
 
-  /** Waits gapMs for the missing seq, then gives up every seq below the lowest waiting one. */
+  /**
+   * Gives up every seq below the lowest waiting one, gapMs after the longest-waiting event
+   * arrived, so several gaps never add their waits together.
+   */
   armGapTimer(session) {
     if (session.gapTimer) return;
+    const [oldest] = session.pending.values();
+    const delay = Math.max(0, oldest.arrivedAt + session.gapMs - Date.now());
     session.gapTimer = setTimeout(() => {
       session.gapTimer = null;
       if (session.draining || session.pending.size === 0) return; // drain re-arms when it finishes
       session.nextSeq = Math.max(session.nextSeq, Math.min(...session.pending.keys()));
       this.drain(session);
-    }, session.gapMs);
+    }, delay);
   }
 }

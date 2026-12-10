@@ -48,6 +48,13 @@ describe('sequencer', () => {
     assert.equal(sixth.body.balance_after, 80);
   });
 
+  test('does not stack gap waits when several events are lost', async () => {
+    const { sessionId } = await open();
+    const startedAt = Date.now();
+    await Promise.all([3, 5, 7, 9, 11, 13].map((seq) => post(bill({ sessionId, seq, amount: 1 }))));
+    assert.ok(Date.now() - startedAt < GAP_MS * 2);
+  });
+
   test('replays a duplicate without applying it twice', async () => {
     const { sessionId } = await open();
     const payment = bill({ sessionId, seq: 2 });

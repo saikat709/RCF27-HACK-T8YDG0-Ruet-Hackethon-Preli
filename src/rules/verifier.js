@@ -8,6 +8,17 @@ const NODE_KINDS = ['fact', 'all', 'any', 'not'];
 const NUMBER_RE = /-?\d+/g;
 const QUOTED_RE = /"([^"]*)"|“([^”]*)”/g;
 
+/** The fixed phrases the desk uses for numeric boundaries (Rule Language §1.7). */
+const BOUNDARY_PATTERNS = [
+  ['gte', /\bat least (-?\d+)/g],
+  ['gte', /(-?\d+)(?: [a-z]+){0,3}? or more\b/g],
+  ['lte', /\bno more than (-?\d+)/g],
+  ['lte', /(-?\d+)(?: [a-z]+){0,3}? or less\b/g],
+  ['gt', /(?<!\bno )\bmore than (-?\d+)/g],
+  ['lt', /\bless than (-?\d+)/g],
+];
+const BOUNDARY_OPS = new Set(BOUNDARY_PATTERNS.map(([op]) => op));
+
 /** Numbers that are part of a feature's definition, so they never appear in the compiled rule. */
 const IMPLIED_NUMBERS = { 'f.small_card_10m': [100], 'f.dev_big_60m': [10000] };
 
@@ -58,12 +69,37 @@ function checkCondition(node, depth) {
   return node[kind].flatMap((child) => checkCondition(child, depth + 1));
 }
 
+/** Every number in the text must appear, as a whole number, somewhere in the condition. */
 function checkNumbers(text, when) {
-  const implied = [...walkLeaves(when)].flatMap((leaf) => IMPLIED_NUMBERS[leaf.fact] ?? []);
-  const haystack = `${JSON.stringify(when)} ${implied.join(' ')}`;
+  const leaves = [...walkLeaves(when)];
+  // An undefined feature's name need not carry the numbers that describe it, such as its window.
+  if (leaves.some((leaf) => leaf.fact.startsWith(UNKNOWN_PREFIX))) return [];
+  const implied = leaves.flatMap((leaf) => IMPLIED_NUMBERS[leaf.fact] ?? []);
+  const found = new Set(`${JSON.stringify(when)} ${implied.join(' ')}`.match(NUMBER_RE));
   return (text.match(NUMBER_RE) ?? [])
-    .filter((number) => !haystack.includes(number))
+    .filter((number) => !found.has(number))
     .map((number) => `number ${number} from the text is missing`);
+}
+
+/** Maps each number in the text to the boundary operators its wording states for it. */
+function statedBoundaries(text) {
+  const unquoted = text.replace(QUOTED_RE, ' ').toLowerCase();
+  const stated = new Map();
+  for (const [op, pattern] of BOUNDARY_PATTERNS) {
+    for (const [, number] of unquoted.matchAll(pattern)) {
+      stated.set(number, (stated.get(number) ?? new Set()).add(op));
+    }
+  }
+  return stated;
+}
+
+/** Rejects a comparison that contradicts the wording; unrecognised wording is left to the model. */
+function checkBoundaries(text, when) {
+  const stated = statedBoundaries(text);
+  return [...walkLeaves(when)]
+    .filter(({ op, value }) => BOUNDARY_OPS.has(op) && stated.has(String(value))
+      && !stated.get(String(value)).has(op))
+    .map(({ op, value }) => `the text says ${[...stated.get(String(value))].join(' or ')} ${value}, not ${op}`);
 }
 
 function checkQuotedStrings(text, when) {
@@ -81,5 +117,6 @@ function checkQuotedStrings(text, when) {
 export function verify(text, candidate) {
   const shapeErrors = [...checkOutcome(candidate), ...checkCondition(candidate.when, 1)];
   if (shapeErrors.length) return shapeErrors;
-  return [...checkNumbers(text, candidate.when), ...checkQuotedStrings(text, candidate.when)];
+  return [checkNumbers, checkBoundaries, checkQuotedStrings]
+    .flatMap((check) => check(text, candidate.when));
 }

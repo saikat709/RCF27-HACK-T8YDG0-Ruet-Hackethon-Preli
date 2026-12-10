@@ -46,6 +46,24 @@ describe('verifier', () => {
     ]);
   });
 
+  const mistranslations = [
+    ['5000 turned into 50000', leaf('event.amount', 'gt', 50000), 'amount is more than 5000'],
+    ['1 turned into 7, although "10" contains a 1', leaf('f.out_count_10m', 'gte', 7), '1 or more in the 10 minutes before'],
+    ['"more than" turned into lt', leaf('event.amount', 'lt', 5000), 'amount is more than 5000 Taka'],
+    ['"no more than" turned into gt', leaf('event.amount', 'gt', 5000), 'amount is no more than 5000 Taka'],
+    ['"at least" turned into gt', leaf('event.amount', 'gt', 5000), 'amount is at least 5000 Taka'],
+    ['"or less" turned into gte', leaf('f.mins_since_sim_swap', 'gte', 60), 'swapped 60 minutes ago or less'],
+  ];
+
+  for (const [name, when, text] of mistranslations) {
+    test(`rejects ${name}`, () => assert.equal(errorsFor(when, text).length, 1));
+  }
+
+  test('accepts an undefined feature whose name omits the window number', () => {
+    const when = leaf('UNKNOWN.crypto_purchases', 'gt', 2);
+    assert.deepEqual(errorsFor(when, 'crypto purchases in the 30 minutes before are more than 2'), []);
+  });
+
   for (const { name, text, expected } of GOLDEN_RULES) {
     test(`accepts the golden rule ${name}`, () => assert.deepEqual(verify(text, expected), []));
   }
@@ -62,6 +80,13 @@ describe('outcome detection', () => {
 
     test(`keeps a correct translation of ${name} unchanged`, () => {
       assert.deepEqual(applyOutcomeOverrides(text, expected), expected);
+    });
+  }
+
+  for (const phrase of ['freeze that account', 'freezing their account']) {
+    test(`trusts the model on freeze for "${phrase}"`, () => {
+      const model = compiledRule('DECLINE', { freeze: true });
+      assert.equal(applyOutcomeOverrides(`Decline it and ${phrase}.`, model).then.freeze, true);
     });
   }
 
