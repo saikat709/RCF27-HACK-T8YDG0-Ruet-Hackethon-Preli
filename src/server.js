@@ -1,17 +1,9 @@
-import app from './app.js';
-import { env } from './config/env.js';
+import { createApp } from './app.js';
+import { createDeepSeekCompiler } from './rules/compiler.js';
+import { log } from './util/log.js';
 
-const server = app.listen(env.port, () => {
-  console.log(`Server running in ${env.nodeEnv} mode on port ${env.port}`);
-});
+const port = process.env.PORT || 3000;
+if (!process.env.DEEPSEEK_API_KEY) log.warn('DEEPSEEK_API_KEY is not set; rules cannot be compiled');
 
-const shutdown = (signal) => {
-  console.log(`${signal} received. Closing HTTP server...`);
-  server.close(() => {
-    console.log('HTTP server closed.');
-    process.exit(0);
-  });
-};
-
-process.on('SIGINT', () => shutdown('SIGINT'));
-process.on('SIGTERM', () => shutdown('SIGTERM'));
+createApp({ compiler: createDeepSeekCompiler(process.env) })
+  .listen(port, () => log.info('listening', { port }));

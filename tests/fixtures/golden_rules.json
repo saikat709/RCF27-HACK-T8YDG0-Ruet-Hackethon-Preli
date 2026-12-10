@@ -1,0 +1,191 @@
+[
+  {
+    "name": "night0-r1-ato02",
+    "text": "If the customer's SIM was swapped 60 minutes ago or less, and it's a transfer to a payee they have never paid before, and on top of both of those either the amount is 50000 Taka or more or the account has already sent 1 or more outgoing payments (transfers, MFS cash-outs, card payments or bill payments) in the 10 minutes before this one, then decline it as an account takeover, freeze the account, and don't check any further rules.",
+    "expected": {
+      "when": {
+        "all": [
+          {
+            "fact": "f.mins_since_sim_swap",
+            "op": "lte",
+            "value": 60
+          },
+          {
+            "fact": "counterparty.is_new",
+            "op": "eq",
+            "value": true
+          },
+          {
+            "any": [
+              {
+                "fact": "event.amount",
+                "op": "gte",
+                "value": 50000
+              },
+              {
+                "fact": "f.out_count_10m",
+                "op": "gte",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      },
+      "then": {
+        "decision": "DECLINE",
+        "reason": "ACCOUNT_TAKEOVER",
+        "freeze": true
+      },
+      "stop": true
+    }
+  },
+  {
+    "name": "night0-r2-ato02",
+    "text": "Decline it as an account takeover and freeze the account when three things come together: the customer's latest SIM swap was 60 minutes ago or less, it's a transfer to a payee this customer has never paid before, and either the amount is at least 50000 Taka or this account already made at least 1 outgoing payment (a transfer, MFS cash-out, card payment or bill payment) in the 10 minutes before this one. Once that matches, don't check any further rules.",
+    "expected": {
+      "when": {
+        "all": [
+          {
+            "fact": "f.mins_since_sim_swap",
+            "op": "lte",
+            "value": 60
+          },
+          {
+            "fact": "counterparty.is_new",
+            "op": "eq",
+            "value": true
+          },
+          {
+            "any": [
+              {
+                "fact": "event.amount",
+                "op": "gte",
+                "value": 50000
+              },
+              {
+                "fact": "f.out_count_10m",
+                "op": "gte",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      },
+      "then": {
+        "decision": "DECLINE",
+        "reason": "ACCOUNT_TAKEOVER",
+        "freeze": true
+      },
+      "stop": true
+    }
+  },
+  {
+    "name": "night0-r2-ato03",
+    "text": "If the customer has failed to log in 2 or more times in the 45 minutes before this event, and their SIM was swapped 60 minutes ago or less, hold it for the analysts as an account takeover, and keep checking the rest.",
+    "expected": {
+      "when": {
+        "all": [
+          {
+            "fact": "f.failed_logins_45m",
+            "op": "gte",
+            "value": 2
+          },
+          {
+            "fact": "f.mins_since_sim_swap",
+            "op": "lte",
+            "value": 60
+          }
+        ]
+      },
+      "then": {
+        "decision": "HOLD",
+        "reason": "ACCOUNT_TAKEOVER",
+        "freeze": false
+      },
+      "stop": false
+    }
+  },
+  {
+    "name": "card-testing",
+    "text": "Decline it as card testing and freeze the account when both of these hold: the card was used online, and the same card already made 3 or more card payments of 100 Taka or less in the 10 minutes before this one. Don't check any further rules.",
+    "expected": {
+      "when": {
+        "all": [
+          {
+            "fact": "event.entry_mode",
+            "op": "eq",
+            "value": "ONLINE"
+          },
+          {
+            "fact": "f.small_card_10m",
+            "op": "gte",
+            "value": 3
+          }
+        ]
+      },
+      "then": {
+        "decision": "DECLINE",
+        "reason": "CARD_TESTING",
+        "freeze": true
+      },
+      "stop": true
+    }
+  },
+  {
+    "name": "negated-memo",
+    "text": "If it is not the case that the memo contains any of these, ignoring case: \"invest\", \"bonus\", hold it as a social engineering scam and keep checking the rest.",
+    "expected": {
+      "when": {
+        "not": {
+          "fact": "event.memo",
+          "op": "contains_any",
+          "value": [
+            "invest",
+            "bonus"
+          ]
+        }
+      },
+      "then": {
+        "decision": "HOLD",
+        "reason": "SOCIAL_ENGINEERING_SCAM",
+        "freeze": false
+      },
+      "stop": false
+    }
+  },
+  {
+    "name": "undefined-keyword",
+    "anyUnknownFact": true,
+    "text": "If the customer's risk score is more than 80, decline it as an account takeover and don't check any further rules.",
+    "expected": {
+      "when": {
+        "fact": "UNKNOWN.risk_score",
+        "op": "gt",
+        "value": 80
+      },
+      "then": {
+        "decision": "DECLINE",
+        "reason": "ACCOUNT_TAKEOVER",
+        "freeze": false
+      },
+      "stop": true
+    }
+  },
+  {
+    "name": "type-mismatch",
+    "text": "If whether the payee is new equals the number 1, approve it with no fraud reason and keep checking the rest.",
+    "expected": {
+      "when": {
+        "fact": "counterparty.is_new",
+        "op": "eq",
+        "value": 1
+      },
+      "then": {
+        "decision": "APPROVE",
+        "reason": "NONE",
+        "freeze": false
+      },
+      "stop": false
+    }
+  }
+]

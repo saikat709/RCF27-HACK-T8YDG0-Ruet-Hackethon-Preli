@@ -1,18 +1,13 @@
 {
-  "name": "rcf27-hack-backend",
+  "name": "night-watch",
   "version": "1.0.0",
-  "description": "Express backend for RCF27 Hackathon",
   "type": "module",
-  "main": "src/server.js",
+  "engines": { "node": ">=20" },
   "scripts": {
     "start": "node src/server.js",
-    "dev": "node --watch src/server.js"
+    "test": "node --test tests/*.test.js",
+    "smoke:compile": "node scripts/compile-smoke.js",
+    "smoke:live": "NIGHT0_BASE_URL=$BASE_URL node --test tests/night0.test.js"
   },
-  "dependencies": {
-    "cors": "^2.8.5",
-    "dotenv": "^16.4.7",
-    "express": "^4.21.2",
-    "helmet": "^8.0.0",
-    "morgan": "^1.10.0"
-  }
+  "dependencies": { "express": "^4.21.0" }
 }
