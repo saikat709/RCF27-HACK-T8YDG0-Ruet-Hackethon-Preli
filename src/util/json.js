@@ -3,12 +3,12 @@ export const MISSING = Symbol('MISSING');
 
 /**
  * Reads a dotted path such as "customer.id".
- * Returns the value, or MISSING if it is absent or null.
+ * Returns the value, or MISSING if it is absent or null. Array elements cannot be addressed.
  */
 export function getPath(obj, path) {
   let current = obj;
   for (const part of path.split('.')) {
-    if (current === null || typeof current !== 'object' || !Object.hasOwn(current, part)) return MISSING;
+    if (!isPlainObject(current) || !Object.hasOwn(current, part)) return MISSING;
     current = current[part];
   }
   return current === null || current === undefined ? MISSING : current;

@@ -4,6 +4,7 @@ import { createProcessor } from './processor.js';
 import { AppError } from './util/errors.js';
 import { canonicalKey } from './util/json.js';
 import { log } from './util/log.js';
+import { declaredFields } from './validation.js';
 
 function createSession(id, gapMs) {
   return {
@@ -61,7 +62,7 @@ export class SessionManager {
   }
 
   submit(session, event) {
-    const key = canonicalKey(event);
+    const key = canonicalKey(declaredFields(event));
     const done = session.done.get(event.seq);
     if (done) {
       assertSamePayload(done, key);

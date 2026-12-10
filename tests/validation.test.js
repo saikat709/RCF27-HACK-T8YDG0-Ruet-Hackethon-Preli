@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import { parseAndValidate } from '../src/validation.js';
 import {
-  bill, event, makeTestApp, openNight, send, startEvent, transfer,
+  bill, card, cashout, customer, event, login, makeTestApp, openNight, remittance, ruleset, salary, send,
+  startEvent, transfer,
 } from './helpers.js';
 
 const parse = (value) => parseAndValidate(typeof value === 'string' ? value : JSON.stringify(value));
@@ -97,5 +98,22 @@ describe('POST /decide errors', () => {
     const response = await fetch(`${app.baseUrl}/health`);
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), { status: 'ok' });
+  });
+});
+
+describe('every event type', () => {
+  const who = { customer: customer() };
+  const events = [
+    startEvent(), event('SESSION_END'), event('RULES_UPDATE', { rules: ruleset() }),
+    event('ANALYST_VERDICT', { ref_seq: 2, verdict: 'LEGIT' }), login(), event('SIM_SWAP', who),
+    event('DEVICE_CHANGE', { ...who, old_device_id: 'D-1', new_device_id: 'D-2' }),
+    event('PASSWORD_RESET', { ...who, device_id: 'D-1', method: 'OTP' }),
+    event('BENEFICIARY_ADD', { ...who, beneficiary: { account_id: 'X', bank: 'B', name: 'N' } }),
+    salary(), remittance(), bill(), card(), cashout(), transfer(),
+  ];
+
+  test('all 15 types are accepted', () => {
+    assert.equal(new Set(events.map((e) => e.type)).size, 15);
+    for (const valid of events) assert.doesNotThrow(() => parse(valid), valid.type);
   });
 });

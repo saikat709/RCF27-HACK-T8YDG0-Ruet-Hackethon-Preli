@@ -19,13 +19,12 @@ export function emptyRuleset({ version, default: fallback }) {
 }
 
 function assembleRuleset(ruleset, enabled, results) {
-  const compiled = [];
-  enabled.forEach(({ id, priority }, index) => {
-    if (results[index]) compiled.push({ id, priority, enabled: true, ...results[index] });
-    else log.warn('rule failed to compile', { id, version: ruleset.version });
-  });
-  if (enabled.length > 0 && compiled.length === 0) throw new AppError(422, ERR.COMPILATION_FAILED);
-  const rules = sortRules(compiled);
+  const failed = enabled.filter((_, index) => !results[index]).map((rule) => rule.id);
+  if (failed.length > 0) {
+    log.warn('ruleset failed to compile', { version: ruleset.version, failed });
+    throw new AppError(422, ERR.COMPILATION_FAILED);
+  }
+  const rules = sortRules(enabled.map(({ id, priority }, index) => ({ id, priority, enabled: true, ...results[index] })));
   return { ...emptyRuleset(ruleset), rules, factRefs: collectFactRefs(rules) };
 }
 
@@ -35,7 +34,7 @@ function assembleRuleset(ruleset, enabled, results) {
  */
 export function createCompiler(compileRule) {
   return {
-    /** Compiles all enabled rules in parallel; throws 422 only if every one of them fails. */
+    /** Compiles all enabled rules in parallel; throws 422 if any one of them fails. */
     async compileRuleset(ruleset) {
       const enabled = ruleset.rules.filter((rule) => rule.enabled);
       const results = await Promise.all(enabled.map((rule) => compileRule(rule)));

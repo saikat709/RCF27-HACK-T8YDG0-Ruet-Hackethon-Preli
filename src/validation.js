@@ -52,7 +52,7 @@ const CUSTOMER_EVENT = { customer: CUSTOMER };
 const MONEY_EVENT = { ...CUSTOMER_EVENT, account_id: isStr, amount: isPosInt };
 
 const SHAPES = {
-  [TYPE.SESSION_START]: { config: CONFIG },
+  [TYPE.SESSION_START]: { seq: (v) => v === 1, config: CONFIG }, // a night always opens at seq 1
   [TYPE.SESSION_END]: {},
   [TYPE.RULES_UPDATE]: { rules: RULESET },
   [TYPE.ANALYST_VERDICT]: { ref_seq: isPosInt, verdict: isEnum(VERDICTS) },
@@ -135,6 +135,22 @@ function parseObject(text) {
   }
   if (!isPlainObject(parsed)) throw new AppError(400, ERR.MALFORMED_JSON);
   return parsed;
+}
+
+function pickDeclared(value, rule) {
+  if (rule.kind === 'list') return value.map((item) => pickShape(item, rule.shape));
+  return typeof rule === 'function' || rule.kind ? value : pickShape(value, rule);
+}
+
+function pickShape(obj, shape) {
+  return Object.fromEntries(Object.entries(shape)
+    .filter(([key]) => Object.hasOwn(obj, key))
+    .map(([key, rule]) => [key, pickDeclared(obj[key], rule)]));
+}
+
+/** Returns a validated event with only the listed fields; any other field is ignored (§7.2). */
+export function declaredFields(event) {
+  return pickShape(event, { ...ENVELOPE, ...SHAPES[event.type] });
 }
 
 /**

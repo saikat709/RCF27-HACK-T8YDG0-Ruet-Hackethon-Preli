@@ -133,9 +133,4 @@ describe('sequencer', () => {
     assert.deepEqual(payment.body.matched_rules, []);
   });
 
-  test('runs the rules that compile when only some fail', async () => {
-    const night = await open({ rules: ['uncompilable', 'decline'] });
-    const payment = await night.post(bill);
-    assert.deepEqual(payment.body.matched_rules, ['decline']);
-  });
 });

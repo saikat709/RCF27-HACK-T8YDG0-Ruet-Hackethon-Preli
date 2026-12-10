@@ -1,23 +1,32 @@
 import { DECISIONS, FRAUD_REASONS, OPERATORS } from '../constants.js';
 import { EVENT_FIELDS, isComputedFact, walkLeaves } from '../features/facts.js';
 import { isPlainObject, isPrimitive } from '../util/json.js';
+import { proseOf, QUOTED_RE } from './text.js';
 
 const MAX_DEPTH = 6;
 const UNKNOWN_PREFIX = 'UNKNOWN.';
 const NODE_KINDS = ['fact', 'all', 'any', 'not'];
 const NUMBER_RE = /(?<!\d)-?\d+/g; // the hyphen in a range such as "46-59" is not a minus sign
-const QUOTED_RE = /"([^"]*)"|“([^”]*)”/g;
 
 /** The fixed phrases the desk uses for numeric boundaries (Rule Language §1.7). */
 const BOUNDARY_PATTERNS = [
   ['gte', /\bat least (-?\d+)/g],
-  ['gte', /(-?\d+)(?: [a-z]+){0,3}? or more\b/g],
+  ['gte', /(-?\d+)(?: [a-z]+){0,3}? or more\b(?! than)/g],
   ['lte', /\bno more than (-?\d+)/g],
-  ['lte', /(-?\d+)(?: [a-z]+){0,3}? or less\b/g],
+  ['lte', /(-?\d+)(?: [a-z]+){0,3}? or less\b(?! than)/g],
   ['gt', /(?<!\bno )\bmore than (-?\d+)/g],
   ['lt', /\bless than (-?\d+)/g],
 ];
 const BOUNDARY_OPS = new Set(BOUNDARY_PATTERNS.map(([op]) => op));
+
+/** Wording that always states a group of conditions (Rule Language §1.7). */
+const GROUP_PATTERNS = [
+  ['all', /\bboth\b|\ball of these\b/],
+  ['any', /\beither\b(?! way)|\bany one of these\b/],
+];
+const OPPOSITE = { all: 'any', any: 'all' };
+/** List operators that join their values the way a group joins its conditions. */
+const LIST_GROUPS = { in: 'any', contains_any: 'any', not_in: 'all' };
 
 /** Numbers that are part of a feature's definition, so they never appear in the compiled rule. */
 const IMPLIED_NUMBERS = { 'f.small_card_10m': [100], 'f.dev_big_60m': [10000] };
@@ -69,12 +78,16 @@ function checkCondition(node, depth) {
   return node[kind].flatMap((child) => checkCondition(child, depth + 1));
 }
 
+const hasUnknownFact = (leaves) => leaves.some((leaf) => leaf.fact.startsWith(UNKNOWN_PREFIX));
+const impliedNumbers = (leaves) => leaves.flatMap((leaf) => IMPLIED_NUMBERS[leaf.fact] ?? []);
+const leafValues = (leaves) => new Set(leaves.flatMap((leaf) => [leaf.value].flat()));
+
 /** Every number in the text must appear, as a whole number, somewhere in the condition. */
 function checkNumbers(text, when) {
   const leaves = [...walkLeaves(when)];
   // An undefined feature's name need not carry the numbers that describe it, such as its window.
-  if (leaves.some((leaf) => leaf.fact.startsWith(UNKNOWN_PREFIX))) return [];
-  const implied = leaves.flatMap((leaf) => IMPLIED_NUMBERS[leaf.fact] ?? []);
+  if (hasUnknownFact(leaves)) return [];
+  const implied = impliedNumbers(leaves);
   const found = new Set(`${JSON.stringify(when)} ${implied.join(' ')}`.match(NUMBER_RE));
   return (text.match(NUMBER_RE) ?? [])
     .filter((number) => !found.has(number))
@@ -83,27 +96,71 @@ function checkNumbers(text, when) {
 
 /** Maps each number in the text to the boundary operators its wording states for it. */
 function statedBoundaries(text) {
-  const unquoted = text.replace(QUOTED_RE, ' ').toLowerCase();
+  const prose = proseOf(text);
   const stated = new Map();
   for (const [op, pattern] of BOUNDARY_PATTERNS) {
-    for (const [, number] of unquoted.matchAll(pattern)) {
+    for (const [, number] of prose.matchAll(pattern)) {
       stated.set(number, (stated.get(number) ?? new Set()).add(op));
     }
   }
   return stated;
 }
 
+/**
+ * Stated boundaries whose number is compared some other way, such as "at least 50" turned into eq.
+ * Numbers that belong to a feature's definition or an age band ("60 or more" → "60+") are exempt.
+ */
+function missingBoundaries(stated, leaves) {
+  if (hasUnknownFact(leaves)) return [];
+  const values = leafValues(leaves);
+  const implied = impliedNumbers(leaves).map(String);
+  return [...stated]
+    // A number that is absent altogether is already reported by checkNumbers.
+    .filter(([number]) => values.has(Number(number)) && !implied.includes(number)
+      && !values.has(`${number}+`))
+    .flatMap(([number, ops]) => [...ops]
+      .filter((op) => !leaves.some((leaf) => leaf.op === op && String(leaf.value) === number))
+      .map((op) => `the text says ${op} ${number}, but no condition compares it that way`));
+}
+
 /** Rejects a comparison that contradicts the wording; unrecognised wording is left to the model. */
 function checkBoundaries(text, when) {
   const stated = statedBoundaries(text);
-  return [...walkLeaves(when)]
+  const leaves = [...walkLeaves(when)];
+  const wrong = leaves
     .filter(({ op, value }) => BOUNDARY_OPS.has(op) && stated.has(String(value))
       && !stated.get(String(value)).has(op))
     .map(({ op, value }) => `the text says ${[...stated.get(String(value))].join(' or ')} ${value}, not ${op}`);
+  return wrong.length ? wrong : missingBoundaries(stated, leaves);
+}
+
+/** Yields how each group in a condition behaves, so that under a `not`, `all` acts as `any`. */
+function* groupKinds(node, negated = false) {
+  const effective = (kind) => (negated ? OPPOSITE[kind] : kind);
+  if ('not' in node) {
+    yield* groupKinds(node.not, !negated);
+  } else if ('all' in node || 'any' in node) {
+    const kind = 'all' in node ? 'all' : 'any';
+    if (node[kind].length > 1) yield effective(kind);
+    for (const child of node[kind]) yield* groupKinds(child, negated);
+  } else if (Object.hasOwn(LIST_GROUPS, node.op) && node.value.length > 1) {
+    yield effective(LIST_GROUPS[node.op]);
+  }
+}
+
+/** "both … and" needs an AND and "either … or" needs an OR somewhere in the condition. */
+function checkGrouping(text, when) {
+  const prose = proseOf(text);
+  // A negated group may correctly be written either way round, so it is left to the model.
+  if (prose.includes('not the case')) return [];
+  const found = new Set(groupKinds(when));
+  return GROUP_PATTERNS
+    .filter(([kind, words]) => words.test(prose) && !found.has(kind))
+    .map(([kind]) => `the text groups conditions with "${kind}", but the rule has no such group`);
 }
 
 function checkQuotedStrings(text, when) {
-  const values = new Set([...walkLeaves(when)].flatMap((leaf) => [leaf.value].flat()));
+  const values = leafValues([...walkLeaves(when)]);
   return [...text.matchAll(QUOTED_RE)]
     .map((match) => match[1] ?? match[2])
     .filter((quoted) => !values.has(quoted))
@@ -117,6 +174,6 @@ function checkQuotedStrings(text, when) {
 export function verify(text, candidate) {
   const shapeErrors = [...checkOutcome(candidate), ...checkCondition(candidate.when, 1)];
   if (shapeErrors.length) return shapeErrors;
-  return [checkNumbers, checkBoundaries, checkQuotedStrings]
+  return [checkNumbers, checkBoundaries, checkGrouping, checkQuotedStrings]
     .flatMap((check) => check(text, candidate.when));
 }

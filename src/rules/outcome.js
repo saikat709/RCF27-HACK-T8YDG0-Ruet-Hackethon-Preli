@@ -1,5 +1,6 @@
 import { DECISION, REASON } from '../constants.js';
 import { log } from '../util/log.js';
+import { proseOf } from './text.js';
 
 const DECISION_PATTERNS = [
   [/\bapprov(e|es|ed|ing)\b/, DECISION.APPROVE],
@@ -24,14 +25,14 @@ const onlyMatch = (values) => (values.length === 1 ? values[0] : null);
 
 /** Returns the decision the text names, or null if none or several are named. */
 export function detectDecision(text) {
-  const lower = text.toLowerCase();
-  return onlyMatch(DECISION_PATTERNS.filter(([re]) => re.test(lower)).map(([, code]) => code));
+  const prose = proseOf(text);
+  return onlyMatch(DECISION_PATTERNS.filter(([re]) => re.test(prose)).map(([, code]) => code));
 }
 
 /** Returns the reason code the text names, or null if none or several are named. */
 export function detectReason(text) {
-  const lower = text.toLowerCase();
-  return onlyMatch(REASON_PHRASES.filter(([phrase]) => lower.includes(phrase)).map(([, code]) => code));
+  const prose = proseOf(text);
+  return onlyMatch(REASON_PHRASES.filter(([phrase]) => prose.includes(phrase)).map(([, code]) => code));
 }
 
 /**
@@ -39,16 +40,16 @@ export function detectReason(text) {
  * and null for any other wording, so the model decides.
  */
 export function detectFreeze(text) {
-  const lower = text.toLowerCase();
-  if (FREEZE_RE.test(lower)) return true;
-  return lower.includes('freez') ? null : false;
+  const prose = proseOf(text);
+  if (FREEZE_RE.test(prose)) return true;
+  return prose.includes('freez') ? null : false;
 }
 
 /** Returns the stop flag the text states, or null if it states both or neither. */
 export function detectStop(text) {
-  const lower = text.toLowerCase();
-  const stops = STOP_RE.test(lower);
-  return stops === CONTINUE_RE.test(lower) ? null : stops;
+  const prose = proseOf(text);
+  const stops = STOP_RE.test(prose);
+  return stops === CONTINUE_RE.test(prose) ? null : stops;
 }
 
 function preferDetected(part, detected, fromModel) {

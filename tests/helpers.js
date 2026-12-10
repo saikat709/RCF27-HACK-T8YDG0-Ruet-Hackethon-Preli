@@ -32,8 +32,12 @@ export function compiledRule(decision, { reason = 'ACCOUNT_TAKEOVER', freeze = f
 export const IS_TRANSFER = { fact: 'event.type', op: 'eq', value: 'TRANSFER' };
 
 /** Starts the app on a free port with a fake compiler that looks rules up by id (no network). */
-export async function makeTestApp(compiledById = {}) {
-  const compiler = createCompiler(async (rule) => compiledById[rule.id] ?? null);
+export function makeTestApp(compiledById = {}) {
+  return startApp(createCompiler(async (rule) => compiledById[rule.id] ?? null));
+}
+
+/** Starts the app on a free port with the given ruleset compiler. */
+export async function startApp(compiler) {
   const server = createApp({ compiler }).listen(0);
   await once(server, 'listening');
   return {

@@ -34,10 +34,10 @@ export function evalCondition(node, ctx) {
   return evalLeaf(node, ctx);
 }
 
+// UTF-8 byte order is code-point order; plain string comparison is UTF-16 order.
 function compareRules(a, b) {
   if (a.priority !== b.priority) return a.priority - b.priority;
-  if (a.id < b.id) return -1;
-  return a.id > b.id ? 1 : 0;
+  return Buffer.compare(Buffer.from(a.id), Buffer.from(b.id));
 }
 
 /** Returns the rules in evaluation order: priority ascending, then id ascending. */
