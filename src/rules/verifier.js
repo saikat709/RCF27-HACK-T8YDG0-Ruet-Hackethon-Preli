@@ -5,7 +5,7 @@ import { isPlainObject, isPrimitive } from '../util/json.js';
 const MAX_DEPTH = 6;
 const UNKNOWN_PREFIX = 'UNKNOWN.';
 const NODE_KINDS = ['fact', 'all', 'any', 'not'];
-const NUMBER_RE = /-?\d+/g;
+const NUMBER_RE = /(?<!\d)-?\d+/g; // the hyphen in a range such as "46-59" is not a minus sign
 const QUOTED_RE = /"([^"]*)"|“([^”]*)”/g;
 
 /** The fixed phrases the desk uses for numeric boundaries (Rule Language §1.7). */

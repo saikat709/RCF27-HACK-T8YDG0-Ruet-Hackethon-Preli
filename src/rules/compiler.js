@@ -48,8 +48,8 @@ export function createCompiler(compileRule) {
 export function readLlmConfig(env) {
   return {
     apiKey: env.DEEPSEEK_API_KEY ?? '',
-    baseUrl: env.DEEPSEEK_BASE_URL || 'https://token-plan.maas.qwencloudapi.com/compatible-mode/v1',
-    model: env.DEEPSEEK_MODEL || 'deepseek-v4.1-flash',
+    baseUrl: env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com',
+    model: env.DEEPSEEK_MODEL || 'deepseek-flash',
     timeoutMs: Number(env.LLM_TIMEOUT_MS) || 4000,
   };
 }
@@ -65,7 +65,7 @@ function requestBody(text, errors, model) {
     model,
     temperature: 0,
     max_tokens: MAX_TOKENS,
-    enable_thinking: false, // translation needs no reasoning tokens, and they are slow
+    thinking: { type: 'disabled' }, // translation needs no reasoning tokens, and they are slow
     response_format: { type: 'json_object' },
     messages: [
       { role: 'system', content: SYSTEM_PROMPT },

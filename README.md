@@ -1,7 +1,7 @@
 # Night Watch
 
 Real-time fraud rule engine for the RUET CSE Fest 2K27 AI Hackathon. It exposes `GET /health` and
-`POST /decide`, keeps per-night state in memory, and uses an LLM (`deepseek-v4.1-flash`) only to translate rule text into JSON.
+`POST /decide`, keeps per-night state in memory, and uses DeepSeek (`deepseek-flash`) only to translate rule text into JSON.
 
 ## Run
 

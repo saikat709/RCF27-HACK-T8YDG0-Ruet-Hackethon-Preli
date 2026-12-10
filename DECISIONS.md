@@ -9,7 +9,7 @@ Judgment calls where the build plan or the PDFs are silent (build plan §0 rule 
 5. **Test script (§3):** `node --test tests/*.test.js`, because newer Node versions do not accept a bare directory.
 6. **Repository layout (§3):** the repository root is the `night-watch/` folder; the earlier Express starter files were replaced.
 7. **Explanation text:** included on every money event, including frozen and insufficient-funds declines, as the Problem Statement requires.
-8. **Model and endpoint (§9.2):** `deepseek-v4.1-flash` on the Alibaba Cloud token-plan endpoint (OpenAI-compatible), with `enable_thinking: false`. On 22 rule texts over 5 rounds it answered 110/110 correctly, median about 0.7 s.
+8. **Model (§9.2):** `deepseek-flash` (DeepSeek V4.1 Flash) on the official DeepSeek API, with `thinking: {type: "disabled"}`. On 22 rule texts over 5 rounds it answered 110/110 correctly, median 0.75 s, slowest 1.5 s.
 9. **Compile deadline (§9.2):** both attempts share one 6.5 s budget (one call at most 4 s), replacing the 2.5 s retry cutoff, which allowed 7.9 s against the grader's 8 s.
 10. **Verifier (§9.5):** numbers are compared as whole numbers; the fixed boundary phrases (“at least”, “or more”, “no more than”, “or less”, “more than”, “less than”) must agree with the operator; the number check is skipped for rules with an `UNKNOWN.*` fact.
 11. **Freeze override (§9.4):** other wording containing “freez” (such as “freeze that account”) leaves the flag to the model.

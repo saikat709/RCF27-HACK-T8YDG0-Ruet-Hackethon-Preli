@@ -531,5 +531,22 @@
       },
       "stop": false
     }
+  },
+  {
+    "name": "age-range",
+    "text": "If the customer is aged 46 to 59, hold it for the analysts as a social engineering scam and keep checking the rest.",
+    "expected": {
+      "when": {
+        "fact": "event.customer.age_band",
+        "op": "eq",
+        "value": "46-59"
+      },
+      "then": {
+        "decision": "HOLD",
+        "reason": "SOCIAL_ENGINEERING_SCAM",
+        "freeze": false
+      },
+      "stop": false
+    }
   }
 ]

@@ -59,6 +59,14 @@ describe('verifier', () => {
     test(`rejects ${name}`, () => assert.equal(errorsFor(when, text).length, 1));
   }
 
+  for (const band of ['18-25', '26-35', '36-45', '46-59']) {
+    test(`accepts the age band ${band} said as a range in words`, () => {
+      const [from, to] = band.split('-');
+      const when = leaf('event.customer.age_band', 'eq', band);
+      assert.deepEqual(errorsFor(when, `the customer is aged ${from} to ${to}`), []);
+    });
+  }
+
   test('accepts an undefined feature whose name omits the window number', () => {
     const when = leaf('UNKNOWN.crypto_purchases', 'gt', 2);
     assert.deepEqual(errorsFor(when, 'crypto purchases in the 30 minutes before are more than 2'), []);
